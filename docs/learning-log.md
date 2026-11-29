@@ -322,3 +322,32 @@ left it deactivated and proved the pipeline with Debug runs instead — the
 automation is real and provable, without burning credit on data I don't need.
 
 
+## Phase 7: Quality checks + waste analysis (29 Nov 2026) 🔎
+
+**What I did**
+- Wrote 12 data quality checks in SQL (nulls, duplicates, negative costs, totals vs Silver, missing days, orphan keys, carbon ranges, fuel mix = 100%). All 12 passed and every run is saved in `dq_log` ✅
+- Found the waste with one SQL query per type:
+  - A Idle VMs (CPU < 5%): 10 VMs, **£3,568.82/month**
+  - B Oversized D16 → D4 (CPU ~8.5%): 10 VMs, **£3,725.21/month**
+  - D Dev VMs on 24/7 → weekdays 10h: 30 VMs, **£2,623.67/month**
+  - F Move sql-finance from UK West to UK South: £0, but 2.3 kg CO₂
+- Total **£9,917.70/month (~25% of the £40k bill)**, close to the Flexera 29% figure.
+- Estimated CO₂ with Cloud Carbon Footprint coefficients: kWh × grid g/kWh. Saves ~60 kg CO₂/month (~17% of VM compute CO₂).
+- Saved everything in one table, `gold_recommendations`, for Power BI.
+
+**Why**
+You can't tell a client "you're wasting £10k" until you prove the data is right. That's why quality checks came first.
+
+**My decisions**
+- CO₂ model: **A, simple CPU-only model**, labelled as a conservative lower bound, because it's easy to explain and honest about its limits.
+- Region recommendation F: **A, fix the bug and keep F**. £0 saving, but a real CO₂ finding.
+
+**Real problems I hit 🐛**
+- My column-list screenshot cut off the first 20 rows, so I had to scroll up to see `dim_price`.
+- I assumed "CPU is not null = VMs only". Wrong! SQL databases also report CPU. A mystery "VM" in UK West turned out to be `sql-finance` (GP_Gen5_8). Fixed by adding vCores for `GP_Gen5_*` SKUs.
+- My expected CO₂ numbers were ~5× too high. I checked by hand (112 vCPUs × 744 h × ~0.83 W × 1.185 ÷ 1000 ≈ 82 kWh), and SQL was right.
+- The B saving (£3,725.21) matched the dev cost exactly. Not a bug: 10 × D16 × 75% = the same compute as 30 × D4.
+
+**Interview Q&A**
+- **Q:** Idle and oversized VMs save the same energy. Why does idle save more CO₂?
+- **A:** The idle VMs run in UK West (South Wales), where the grid is dirtier per kWh than London. So the same kWh means more CO₂. That's why region choice matters.
