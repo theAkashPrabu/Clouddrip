@@ -76,3 +76,56 @@ SELECT 'B Oversized VMs' AS waste_type,
 FROM oversized o
 JOIN dim_price p16 ON p16.sku = 'Standard_D16s_v5' AND p16.azure_region = o.azure_region
 JOIN dim_price p4  ON p4.sku  = 'Standard_D4s_v5'  AND p4.azure_region  = o.azure_region;
+
+------------------------------------------------------------
+-- 7.3 CO2 per recommendation
+-- Energy model (Cloud Carbon Footprint coefficients for Azure):
+--   watts per vCPU = 0.78 + util × (3.76 − 0.78),  × PUE 1.185
+--   kWh = hours × vCPUs × watts × 1.185 / 1000
+--   kg CO2 = kWh × grid g/kWh / 1000
+------------------------------------------------------------
+WITH vm AS (
+    SELECT r.resource_name, r.region_id,
+           CASE r.sku WHEN 'Standard_D4s_v5'  THEN 4
+                      WHEN 'Standard_D8s_v5'  THEN 8
+                      WHEN 'Standard_D16s_v5' THEN 16 END AS vcpu,
+           f.consumed_quantity AS hours,                 -- VM usage is in hours
+           f.avg_cpu_percent / 100.0 AS util,            -- 8.5% -> 0.085
+           DATENAME(weekday, CONVERT(date, CAST(f.date_key AS CHAR(8)), 112)) AS day_name
+    FROM fact_daily_cost f
+    JOIN dim_resource r ON r.resource_key = f.resource_key
+    WHERE f.avg_cpu_percent IS NOT NULL
+),
+grid AS (   -- average carbon intensity per region
+    SELECT region_id, AVG(CAST(intensity_g_per_kwh AS DECIMAL(10,2))) AS g_per_kwh
+    FROM fact_carbon_intensity
+    GROUP BY region_id
+),
+e AS (      -- energy and CO2 for every VM-day
+    SELECT vm.*, g.g_per_kwh,
+           vm.hours * vm.vcpu * (0.78 + vm.util * 2.98) * 1.185 / 1000 AS kwh,
+           -- energy if this VM were a D4 doing the same work (4x the CPU %, max 100%)
+           vm.hours * 4 * (0.78 + IIF(vm.util * 4 > 1, 1, vm.util * 4) * 2.98) * 1.185 / 1000 AS kwh_as_d4
+    FROM vm
+    JOIN grid g ON g.region_id = vm.region_id
+)
+SELECT 'A Idle VMs' AS recommendation,
+       CAST(SUM(kwh) AS DECIMAL(10,1)) AS kwh_saved,
+       CAST(SUM(kwh * g_per_kwh) / 1000 AS DECIMAL(10,1)) AS kg_co2_saved
+FROM e WHERE resource_name LIKE 'hl-legacy%' OR resource_name LIKE 'hl-report%'
+UNION ALL
+SELECT 'B Oversized VMs',
+       CAST(SUM(kwh - kwh_as_d4) AS DECIMAL(10,1)),
+       CAST(SUM((kwh - kwh_as_d4) * g_per_kwh) / 1000 AS DECIMAL(10,1))
+FROM e WHERE resource_name LIKE 'hl-pricing%'
+UNION ALL
+SELECT 'D Dev always-on',
+       CAST(SUM(CASE WHEN day_name IN ('Saturday','Sunday') THEN kwh ELSE kwh * 14.0/24 END) AS DECIMAL(10,1)),
+       CAST(SUM(CASE WHEN day_name IN ('Saturday','Sunday') THEN kwh ELSE kwh * 14.0/24 END
+                * g_per_kwh) / 1000 AS DECIMAL(10,1))
+FROM e WHERE resource_name LIKE 'hl-dev%'
+UNION ALL
+SELECT 'Total VM footprint (all)',      -- context: the whole estate
+       CAST(SUM(kwh) AS DECIMAL(10,1)),
+       CAST(SUM(kwh * g_per_kwh) / 1000 AS DECIMAL(10,1))
+FROM e;
