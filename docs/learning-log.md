@@ -278,3 +278,47 @@ Total in SQL £39,985.15 vs Silver £39,985.10: a 5p difference because SQL roun
 A: A fact table stores the events with numbers, like one row per resource per day with the cost and hours. Dimension tables describe those events, like the date, the region and the resource details. The fact sits in the middle and joins to the dimensions, which is why it's called a star schema.
 
 🔎 My first SQL insight: dev machines cost **£1,514 at weekends** when nobody is working. 67 dev resources still run at weekends vs 72 on weekdays (only the 5 scheduled hl-test VMs switch off). That's waste type D, and Phase 7 will measure it properly.
+
+
+AZURE
+## Phase 6 — Automation with Azure Data Factory (29 Nov 2026) ⚙️
+
+**What I did**
+I made the project run by itself in the cloud. First I created an ADLS Gen2
+storage account (stclouddripakash, Sweden Central, LRS) and uploaded my Bronze
+files into a container called `clouddrip`. Then I created a Data Factory
+(adf-clouddrip-akash), two linked services (one for the carbon intensity API,
+one for my data lake), two Binary datasets, and a pipeline
+`pl_ingest_carbon_daily` with one Copy activity. I ran it in Debug and it
+succeeded in 20 seconds 🎉 Finally I added a daily 06:00 schedule trigger, but
+I left it switched off to protect my free credit.
+
+**Why I did it this way**
+I picked the lean version (carbon API only) because my Azure free credit ends
+on 4 Dec and I wanted a working, honest pipeline rather than a half-finished
+big one. I used **Binary** datasets so the raw JSON is copied exactly as it
+comes from the API — that's what Bronze is supposed to be, untouched raw data.
+The folder and file names use dynamic expressions with `utcNow()`, so tomorrow
+the pipeline writes into tomorrow's folder without me changing anything.
+
+**Problems I hit** 🧩
+- The new storage account form had no "hierarchical namespace" option, so my
+  account was created as plain Blob storage. I fixed it with **Data Lake Gen2
+  upgrade** while the account was still empty. It can't be reversed.
+- Minimum TLS version was 1.0, which is old and insecure. I changed it to 1.2.
+- ADF Studio showed *"You do not have permission to view this directory or
+  page"*. It wasn't real permissions, just a stuck sign-in redirect. Reloading
+  the clean URL fixed it.
+- I accidentally created an empty `pipeline1` and almost attached the trigger
+  to it. I deleted it and attached the trigger to the right pipeline.
+
+**Interview Q&A** 💬
+*Q: How did you schedule your ingestion, and how did you keep the cost down?*
+A: I used an Azure Data Factory schedule trigger set to run daily at 06:00. The
+pipeline copies the UK Carbon Intensity API response into the Bronze layer of
+ADLS Gen2, using dynamic expressions so each run lands in its own dated folder.
+Because this was a portfolio build on a free trial, I created the trigger but
+left it deactivated and proved the pipeline with Debug runs instead — the
+automation is real and provable, without burning credit on data I don't need.
+
+
