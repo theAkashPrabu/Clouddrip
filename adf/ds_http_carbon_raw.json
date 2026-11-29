@@ -1,0 +1,21 @@
+{
+    "name": "ds_http_carbon_raw",
+    "properties": {
+        "linkedServiceName": {
+            "referenceName": "ls_http_carbon",
+            "type": "LinkedServiceReference"
+        },
+        "annotations": [],
+        "type": "Binary",
+        "typeProperties": {
+            "location": {
+                "type": "HttpServerLocation",
+                "relativeUrl": {
+                    "value": "@concat('regional/intensity/', formatDateTime(utcNow(),'yyyy-MM-dd'), 'T00:00Z/fw24h')",
+                    "type": "Expression"
+                }
+            }
+        }
+    },
+    "type": "Microsoft.DataFactory/factories/datasets"
+}

@@ -1,0 +1,26 @@
+{
+    "name": "ds_adls_carbon_raw",
+    "properties": {
+        "linkedServiceName": {
+            "referenceName": "ls_adls_clouddrip",
+            "type": "LinkedServiceReference"
+        },
+        "annotations": [],
+        "type": "Binary",
+        "typeProperties": {
+            "location": {
+                "type": "AzureBlobFSLocation",
+                "fileName": {
+                    "value": "@concat('carbon_intensity_', formatDateTime(utcNow(),'yyyyMMddTHHmmss'), 'Z.json')",
+                    "type": "Expression"
+                },
+                "folderPath": {
+                    "value": "@concat('bronze/carbon_intensity/', formatDateTime(utcNow(),'yyyy-MM-dd'))",
+                    "type": "Expression"
+                },
+                "fileSystem": "clouddrip"
+            }
+        }
+    },
+    "type": "Microsoft.DataFactory/factories/datasets"
+}
