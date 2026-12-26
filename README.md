@@ -54,5 +54,53 @@ Before any analysis, I ran **12 automated checks** (nulls, duplicates, negative 
 
 ---
 
-## 📁 Repo structure# Clouddrip
-CloudDrip 💧 Finds the "drips" of wasted Azure spend and CO₂. End-to-end data pipeline: Python, ADF, ADLS, Azure SQL, Power BI
+## 📁 Repo structure
+~~~
+adf/        Data Factory pipeline JSON
+data/       Bronze / Silver / Gold data (git-ignored)
+docs/       Client brief, findings report, learning log
+powerbi/    Dashboard file
+sql/        Table creation, quality checks, waste analysis
+src/        Python: ingestion, transform, load
+~~~
+
+---
+
+## ▶️ How to run it
+~~~bash
+git clone https://github.com/theAkashPrabu/Clouddrip.git
+cd Clouddrip
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python src/ingestion/carbon_intensity.py        # 1. Bronze
+python src/ingestion/azure_prices.py
+python src/transform/clean_harbourline_bill.py  # 2. Silver
+python src/load/build_powerbi_csv.py            # 3. Gold CSVs for Power BI
+~~~
+Azure SQL loading (`src/load/load_to_sql.py`) needs your own database details in a `.env` file.
+
+---
+
+## ⚠️ Assumptions & limits
+- The Harbourline **bill is simulated** (real Azure prices, made-up usage). The prices and carbon data are real.
+- CO₂ counts **CPU energy only**, so **60 kg is a lower bound**.
+- One month of data only.
+
+---
+
+## 📚 What I learned
+The real problems I hit and how I fixed them are in my [learning log](docs/learning-log.md). For example: a "mystery VM" that turned out to be a SQL database, and a CO₂ estimate I had to re-check by hand.
+
+---
+
+## 🙏 Credits
+- FOCUS sample data: [FinOps Foundation](https://focus.finops.org/) (CC BY 4.0)
+- Carbon data: [National Grid ESO Carbon Intensity API](https://carbonintensity.org.uk/)
+- CO₂ coefficients: [Cloud Carbon Footprint](https://www.cloudcarbonfootprint.org/)
+
+I used AI tools (Claude) as a learning aid for explanations and code review. I built, ran, debugged and analysed everything myself and can explain every part of it.
+
+---
+
+**Akash Prabu** · MSc Data Science, University of Hertfordshire · [GitHub](https://github.com/theAkashPrabu)
